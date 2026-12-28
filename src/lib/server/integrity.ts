@@ -21,6 +21,28 @@ export function cyclePeriodConflict(input: Omit<Cycle, 'id'>, app: AppData, id?:
   }
   return null;
 }
+function saoPauloDate(iso: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(iso));
+  const y = parts.find(p => p.type === 'year')?.value;
+  const m = parts.find(p => p.type === 'month')?.value;
+  const d = parts.find(p => p.type === 'day')?.value;
+  return `${y}-${m}-${d}`;
+}
+export function cyclePeriodExcludesResponses(input: Omit<Cycle, 'id'>, app: AppData, id?: string): string | null {
+  if (!id) return null;
+  const evaluationIds = new Set(app.evaluations.filter(e => e.cycleId === id).map(e => e.id));
+  const excluded = app.responses.some(r => {
+    if (!evaluationIds.has(r.evaluationId)) return false;
+    const submittedDate = saoPauloDate(r.submittedAt);
+    return submittedDate < input.startDate || submittedDate > input.endDate;
+  });
+  return excluded ? 'Não é possível ajustar o período do ciclo deixando respostas já registradas fora das datas escolhidas.' : null;
+}
 export function wouldRemoveHistory(previous: EvaluationResponse[], next: EvaluationResponse[]): boolean {
   const pairs = new Set(next.map(r => JSON.stringify([r.respondentId, r.subjectId])));
   return previous.some(r => !pairs.has(JSON.stringify([r.respondentId, r.subjectId])));

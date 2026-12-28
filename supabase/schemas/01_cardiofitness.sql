@@ -116,7 +116,18 @@ begin
   if tg_op = 'UPDATE' and new.start_date = old.start_date and new.end_date = old.end_date and new.participants = old.participants then return new; end if;
   if tg_op = 'UPDATE' and exists (
     select 1 from public.evaluation_responses r join public.evaluations e on e.id = r.evaluation_id where e.cycle_id = new.id
-  ) then raise exception 'Cycle has results; only the name can change' using errcode = '23514'; end if;
+  ) then
+    if new.participants is distinct from old.participants then
+      raise exception 'Cycle has results; participants cannot change' using errcode = '23514'; end if;
+    if exists (
+      select 1 from public.evaluation_responses r join public.evaluations e on e.id = r.evaluation_id
+      where e.cycle_id = new.id
+        and (r.submitted_at at time zone 'America/Sao_Paulo')::date not between new.start_date and new.end_date
+    ) then
+      raise exception 'Cycle period excludes existing responses' using errcode = '23514'; end if;
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.participants = old.participants then return new; end if;
   if jsonb_typeof(new.participants) <> 'array' or jsonb_array_length(new.participants) not between 1 and 5000 then
     raise exception 'Invalid participants' using errcode = '23514'; end if;
   for p in select value from jsonb_array_elements(new.participants) loop

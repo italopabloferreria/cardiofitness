@@ -47,10 +47,14 @@ describe('controle de acesso e histórico no PostgreSQL real embarcado',()=>{
     await expect(sync([],{...structure,googleFormId:'OUTRA_CONFIGURACAO_12345'})).rejects.toThrow();
     expect((await db.query('select id from public.evaluation_responses')).rows).toHaveLength(1);
   });
-  it('preserva histórico ao desativar a pessoa e bloqueia alteração estrutural do ciclo',async()=>{
+  it('preserva histórico ao desativar a pessoa e permite ajustar período sem alterar participantes do ciclo',async()=>{
     await db.query('update public.employees set active=false where id=$1',[person]);
     expect((await db.query('select id from public.evaluation_responses')).rows).toHaveLength(1);
-    await expect(db.query("update public.cycles set start_date='2026-08-01' where id=$1",[cycleId])).rejects.toThrow();
+    await db.query("update public.cycles set start_date='2026-08-01', end_date='2026-11-15' where id=$1",[cycleId]);
+    expect((await db.query('select start_date::text, end_date::text from public.cycles where id=$1',[cycleId])).rows).toEqual([{start_date:'2026-08-01',end_date:'2026-11-15'}]);
+    await expect(db.query("update public.cycles set start_date='2026-10-06' where id=$1",[cycleId])).rejects.toThrow();
+    await expect(db.query("update public.cycles set end_date='2026-10-04' where id=$1",[cycleId])).rejects.toThrow();
+    await expect(db.query('update public.cycles set participants=$1::jsonb where id=$2',[JSON.stringify([{employeeId:person,leaderId:null}]),cycleId])).rejects.toThrow();
     await db.query('update public.cycles set name=$1 where id=$2',['Ciclo renomeado',cycleId]);
     await expect(db.query('update public.evaluations set mapping=$1::jsonb where id=$2',[JSON.stringify({...mapping,subjectQuestionIds:['outro']}),evaluationId])).rejects.toThrow();
   });
