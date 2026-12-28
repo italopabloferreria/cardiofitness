@@ -1,7 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
-import { cyclePeriodConflict, formPeriodConflict, wouldRemoveHistory } from '../src/lib/server/integrity';
+import { cyclePeriodConflict, cyclePeriodExcludesResponses, formPeriodConflict, wouldRemoveHistory } from '../src/lib/server/integrity';
 import type { AppData, EvaluationResponse } from '../src/lib/types';
 
 const person='20000000-0000-4000-8000-000000000001';
@@ -48,6 +48,15 @@ describe('proteções contra duplicidade e perda de histórico',()=>{
     const next={...cycle,id:nextCycle,startDate:'2026-11-01',endDate:'2026-12-31'};
     const both={...app,cycles:[cycle,next],evaluations:[evaluation,{...evaluation,id:secondEvaluation,cycleId:nextCycle}]};
     expect(cyclePeriodConflict({...cycle,endDate:'2026-11-01'},both,cycleId)).toBeTruthy();
+  });
+  it('permite prorrogar período com respostas, mas bloqueia encurtar deixando respostas de fora no fuso de São Paulo',()=>{
+    expect(cyclePeriodExcludesResponses({...cycle,startDate:'2026-08-01',endDate:'2026-11-30'},app,cycleId)).toBeNull();
+    expect(cyclePeriodExcludesResponses({...cycle,startDate:'2026-10-06'},app,cycleId)).toBeTruthy();
+    expect(cyclePeriodExcludesResponses({...cycle,endDate:'2026-10-04'},app,cycleId)).toBeTruthy();
+    const lateNightSp:EvaluationResponse={...response,id:'response-sp',submittedAt:'2026-10-06T01:30:00Z'};
+    const appWithLateNight:AppData={...app,responses:[lateNightSp]};
+    expect(cyclePeriodExcludesResponses({...cycle,startDate:'2026-09-01',endDate:'2026-10-05'},appWithLateNight,cycleId)).toBeNull();
+    expect(cyclePeriodExcludesResponses({...cycle,startDate:'2026-10-06',endDate:'2026-10-31'},appWithLateNight,cycleId)).toBeTruthy();
   });
   it('bloqueia formulário duplicado diretamente no banco e mudança que sobrepõe ciclos',async()=>{
     await expect(insertEvaluation(secondEvaluation,cycleId)).rejects.toThrow();

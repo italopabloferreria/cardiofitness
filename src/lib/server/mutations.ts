@@ -2,7 +2,7 @@ import 'server-only';
 import { getAppData, employeeToRow, cycleToRow, evaluationToRow, employeeFromRow, cycleFromRow, evaluationFromRow } from './data';
 import { assertOrigin, ApiError, databaseError, json, parseBody, requireId } from './http';
 import { requireRh } from './supabase';
-import { cyclePeriodConflict, formPeriodConflict } from './integrity';
+import { cyclePeriodConflict, cyclePeriodExcludesResponses, formPeriodConflict } from './integrity';
 import { employeeSchema, cycleSchema, evaluationSchema, validateEmployeeRelations, validateParticipants, evaluationStructure, evaluationConfigurationStructure, cycleStructure } from './validation';
 
 export async function saveEmployee(request: Request, id?: string) {
@@ -46,6 +46,8 @@ export async function saveCycle(request: Request, id?: string) {
   if (id && !existing) throw new ApiError(404, 'Ciclo não encontrado.');
   const periodProblem = cyclePeriodConflict(input, app, id);
   if (periodProblem) throw new ApiError(409, periodProblem);
+  const responsePeriodProblem = cyclePeriodExcludesResponses(input, app, id);
+  if (responsePeriodProblem) throw new ApiError(409, responsePeriodProblem);
   if (existing && app.responses.some(r => app.evaluations.some(e => e.id === r.evaluationId && e.cycleId === id))) {
     const nextParticipantIds = new Set(input.participants.map(p => p.employeeId));
     const hasRemoved = app.responses.some(r => app.evaluations.some(e => e.id === r.evaluationId && e.cycleId === id) && !nextParticipantIds.has(r.respondentId));
@@ -57,7 +59,10 @@ export async function saveCycle(request: Request, id?: string) {
     const problem = validateParticipants(input, app.employees);
     if (problem) throw new ApiError(409, problem);
   }
-  const operation = id ? client.from('cycles').update(cycleToRow(input)).eq('id', id) : client.from('cycles').insert(cycleToRow(input));
+  const updateRow = structuralChange
+    ? cycleToRow(input)
+    : { name: input.name, start_date: input.startDate, end_date: input.endDate };
+  const operation = id ? client.from('cycles').update(updateRow).eq('id', id) : client.from('cycles').insert(cycleToRow(input));
   const { data, error } = await operation.select('*').single();
   databaseError(error);
   return json(cycleFromRow(data!), id ? 200 : 201);
