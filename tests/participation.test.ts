@@ -31,4 +31,24 @@ describe('pendências por respondente e pessoa avaliada',()=>{
   expect(getParticipation(app,'cycle','team').every(r=>r.status==='unconfigured')).toBe(true);
   expect(getParticipation(app,'outro')).toEqual([]);
  });
+ it('calcula pendências reais em avaliações nativas mesmo quando expectedResponses está desatualizado',()=>{
+  const app=data();
+  app.evaluations[0]={...app.evaluations[0],sourceType:'native',googleFormId:'',lastSyncedAt:null,expectedResponses:99};
+  app.evaluations[1]={...app.evaluations[1],sourceType:'native',googleFormId:'',lastSyncedAt:null,expectedResponses:99};
+  app.responses=[response('1','leaders','a','leader','leadership'),response('2','team','a','a','self')];
+  const leadershipRows=getParticipation(app,'cycle','leaders');
+  expect(leadershipRows.map(r=>[r.employee.id,r.status,r.pendingSubjects.map(p=>p.id)])).toEqual([
+   ['a','completed',[]],
+   ['b','not_started',['leader']],
+   ['c','not_started',['leader']],
+  ]);
+  const teamRows=getParticipation(app,'cycle','team');
+  expect(teamRows.map(r=>[r.employee.id,r.status,r.pendingSubjects.map(p=>p.id)])).toEqual([
+   ['a','partial',['b']],
+   ['b','not_started',['a','b']],
+   ['c','not_started',['c']],
+  ]);
+  app.evaluations[1].mapping.scoreQuestions=[];
+  expect(getParticipation(app,'cycle','leaders').every(r=>r.status==='unconfigured')).toBe(true);
+ });
 });

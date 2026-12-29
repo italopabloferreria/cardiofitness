@@ -33,7 +33,7 @@ export function getParticipation(data: AppData, cycleId: string, evaluationId?: 
     const configured = (native || (!!evaluation.lastSyncedAt && !!evaluation.googleFormId)) && evaluation.mapping.scoreQuestions.length > 0 &&
       participants.length === cycle.participants.length &&
       [...leaders].every(id => people.has(id)) &&
-      (evaluation.expectedResponses === null || evaluation.expectedResponses === total);
+      (native || evaluation.expectedResponses === null || evaluation.expectedResponses === total);
     return assignments.map(({employee,subjects}) => {
       const submitted = new Set(data.responses.filter(r => r.evaluationId === evaluation.id && r.respondentId === employee.id &&
         (evaluation.kind === 'team' ? (r.kind === 'team' && r.subjectId !== employee.id) || (r.kind === 'self' && r.subjectId === employee.id) : r.kind === evaluation.kind))
